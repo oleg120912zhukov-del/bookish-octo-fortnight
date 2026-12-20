@@ -83,8 +83,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import os
           from pathlib import Path
-          root = Path("$PROJECT_DIR")
+          root = Path(os.environ["PROJECT_DIR"])
           replacements = {
               "setMessages(": "replaceMessages(",
               "setVoiceReplies(": "updateVoiceReplies(",
