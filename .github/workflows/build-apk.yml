@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           mkdir -p source
           unzip -q "jarvis-android-main (1).zip" -d source
-          SETTINGS="$(find source -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          SETTINGS="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           if [ -z "$SETTINGS" ]; then
             echo "::error::Archive does not contain settings.gradle or settings.gradle.kts."
             echo "Archive contents:"
@@ -42,7 +42,7 @@ jobs:
           PROJECT_DIR="$(dirname "$SETTINGS")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Found Gradle project at: $PROJECT_DIR"
-          find "$PROJECT_DIR" -maxdepth 2 -type f \\( -name 'build.gradle' -o -name 'build.gradle.kts' -o -name 'gradle-wrapper.properties' \\) -print
+          find "$PROJECT_DIR" -maxdepth 2 -type f \( -name 'build.gradle' -o -name 'build.gradle.kts' -o -name 'gradle-wrapper.properties' \) -print
 
       - name: Install Android SDK packages
         shell: bash
