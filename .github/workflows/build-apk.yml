@@ -1,11 +1,11 @@
 name: Build Android APK
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - ".github/workflows/build-apk.yml"
       - "jarvis-android-main (1).zip"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,20 +23,33 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Extract Android project
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract project and locate Gradle build
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p source
           unzip -q "jarvis-android-main (1).zip" -d source
-          PROJECT_DIR="$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "No Gradle Android project (settings.gradle/settings.gradle.kts) found in archive."
-            find source -maxdepth 4 -type f | head -100
+          SETTINGS="$(find source -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::Archive does not contain settings.gradle or settings.gradle.kts."
+            echo "Archive contents:"
+            unzip -l "jarvis-android-main (1).zip" | head -80
             exit 1
           fi
+          PROJECT_DIR="$(dirname "$SETTINGS")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project: $PROJECT_DIR"
+          echo "Found Gradle project at: $PROJECT_DIR"
+          find "$PROJECT_DIR" -maxdepth 2 -type f \\( -name 'build.gradle' -o -name 'build.gradle.kts' -o -name 'gradle-wrapper.properties' \\) -print
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -50,16 +63,31 @@ jobs:
           cd "$PROJECT_DIR"
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --stacktrace --no-daemon
           else
-            gradle assembleDebug --no-daemon
+            gradle assembleDebug --stacktrace --no-daemon
           fi
+
+      - name: Find APKs
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/*/*.apk')
+          if [ "${#APKS[@]}" -eq 0 ]; then
+            echo "::error::Gradle completed but no APK was produced."
+            exit 1
+          fi
+          mkdir -p release
+          for apk in "${APKS[@]}"; do
+            cp "$apk" "release/$(basename "$(dirname "$apk")")-$(basename "$apk")"
+          done
+          ls -lh release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-android-debug-apk
-          path: |
-            ${{ env.PROJECT_DIR }}/**/build/outputs/apk/**/*.apk
+          name: jarvis-android-apk
+          path: release/*.apk
           if-no-files-found: error
           retention-days: 14
